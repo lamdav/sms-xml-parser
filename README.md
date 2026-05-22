@@ -30,7 +30,7 @@ uv run sms-parse backup.xml -o messages.json --pretty
     "direction": "received",
     "sender": "+15550005678",
     "receivers": ["me"],
-    "message": "Hey, figured it was time we switched to SMS."
+    "message": "Hey, just checking in!"
   }
 ]
 ```
