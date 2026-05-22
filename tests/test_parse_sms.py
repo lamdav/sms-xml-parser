@@ -1,6 +1,6 @@
 import xml.etree.ElementTree as ET
 
-from parse_sms import _extract_addrs, _extract_text, _parse_records, _timestamp
+from parse_sms import _build_labels, _extract_addrs, _extract_text, _parse_records, _timestamp
 
 
 def make_mms(
@@ -106,38 +106,65 @@ def test_extract_addrs_no_addrs():
     assert receivers == []
 
 
+# --- _build_labels ---
+
+
+def test_build_labels_me_only():
+    assert _build_labels("+15550001234", []) == {"+15550001234": "me"}
+
+
+def test_build_labels_them():
+    labels = _build_labels(None, ["+15550005678=Alice", "+15550009999=Bob"])
+    assert labels == {"+15550005678": "Alice", "+15550009999": "Bob"}
+
+
+def test_build_labels_me_and_them():
+    labels = _build_labels("+15550001234", ["+15550005678=Alice"])
+    assert labels == {"+15550001234": "me", "+15550005678": "Alice"}
+
+
+def test_build_labels_empty():
+    assert _build_labels(None, []) == {}
+
+
 # --- _parse_records ---
 
 
 def test_parse_records_direction_received():
     root = make_root(make_mms(msg_box="1"))
-    records = _parse_records(root, my_number=None)
-    assert records[0]["direction"] == "received"
+    assert _parse_records(root, {})[0]["direction"] == "received"
 
 
 def test_parse_records_direction_sent():
     root = make_root(make_mms(msg_box="2"))
-    records = _parse_records(root, my_number=None)
-    assert records[0]["direction"] == "sent"
+    assert _parse_records(root, {})[0]["direction"] == "sent"
 
 
-def test_parse_records_labels_my_number():
+def test_parse_records_applies_labels():
     mms = make_mms(
         msg_box="2",
-        addrs=[("+15550009999", 137), ("+15550001111", 151)],
+        addrs=[("+15550009999", 137), ("+15550005678", 151)],
     )
-    records = _parse_records(make_root(mms), my_number="+15550009999")
+    labels = {"+15550009999": "me", "+15550005678": "Alice"}
+    records = _parse_records(make_root(mms), labels)
     assert records[0]["sender"] == "me"
-    assert "+15550001111" in records[0]["receivers"]
+    assert records[0]["receivers"] == ["Alice"]
+
+
+def test_parse_records_unlabeled_numbers_unchanged():
+    mms = make_mms(addrs=[("+15550001111", 137), ("+15550002222", 151)])
+    records = _parse_records(make_root(mms), {})
+    assert records[0]["sender"] == "+15550001111"
+    assert records[0]["receivers"] == ["+15550002222"]
 
 
 def test_parse_records_sorted_ascending():
     early = make_mms(date="1000000000000")
     late = make_mms(date="2000000000000")
-    records = _parse_records(make_root(late, early), my_number=None)
+    records = _parse_records(make_root(late, early), {})
     assert records[0]["date"] < records[1]["date"]
 
 
 def test_parse_records_contact_name():
     root = make_root(make_mms(contact_name="Alice"))
-    assert _parse_records(root, my_number=None)[0]["contact"] == "Alice"
+    assert _parse_records(root, {})[0]["contact"] == "Alice"

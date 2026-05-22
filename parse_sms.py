@@ -59,14 +59,26 @@ def _extract_addrs(mms_el: ET.Element) -> tuple[str | None, list[str]]:
     return sender, receivers
 
 
-def _parse_records(root: ET.Element, my_number: str | None) -> list[Message]:
+def _build_labels(my_number: str | None, them: list[str]) -> dict[str, str]:
+    labels: dict[str, str] = {}
+    if my_number:
+        labels[my_number] = "me"
+    for entry in them:
+        number, sep, name = entry.partition("=")
+        if not sep:
+            console.print(f"[red]Error:[/] --them must be in +NUMBER=Name format, got: {entry!r}")
+            raise typer.Exit(1)
+        labels[number.strip()] = name.strip()
+    return labels
+
+
+def _parse_records(root: ET.Element, labels: dict[str, str]) -> list[Message]:
     records: list[Message] = []
     for mms in root.findall("mms"):
         sender, receivers = _extract_addrs(mms)
-        if my_number:
-            if sender == my_number:
-                sender = "me"
-            receivers = ["me" if r == my_number else r for r in receivers]
+        if labels:
+            sender = labels.get(sender, sender) if sender else sender
+            receivers = [labels.get(r, r) for r in receivers]
 
         records.append(
             Message(
@@ -130,12 +142,14 @@ def main(
     output: Annotated[
         Path | None, typer.Option("--output", "-o", help="Also write JSON to this file")
     ] = None,
-    my_number: Annotated[
+    me: Annotated[
         str | None,
-        typer.Option(
-            "--my-number", "-n", help="Your phone number (e.g. +15550001234) — labels it as 'me'"
-        ),
+        typer.Option("--me", help="Your phone number (e.g. +15550001234) — labels it as 'me'"),
     ] = None,
+    them: Annotated[
+        list[str],
+        typer.Option("--them", help="Label a number: +NUMBER=Name (repeatable)"),
+    ] = [],
     threads: Annotated[
         bool, typer.Option("--threads", "-t", help="Group JSON output by conversation thread")
     ] = False,
@@ -147,6 +161,10 @@ def main(
 
     Always prints a summary table to the terminal. Pass -o to also
     write compact JSON suitable for feeding into an LLM.
+
+    Label numbers for readability:
+
+        sms-parse backup.xml --me +15550001234 --them +15550005678=Alice --them +15550009999=Bob
     """
     if not xml_file.exists():
         console.print(f"[red]Error:[/] File not found: {xml_file}")
@@ -163,7 +181,8 @@ def main(
         console.print(f"[red]Error:[/] Not an SMS Backup & Restore file (root tag: {root.tag!r})")
         raise typer.Exit(1)
 
-    records = _parse_records(root, my_number)
+    labels = _build_labels(me, them)
+    records = _parse_records(root, labels)
     _print_table(records)
 
     if output:

@@ -6,13 +6,16 @@ Converts [SMS Backup & Restore](https://synctech.com.au/sms-backup-restore/) XML
 
 ```bash
 # Preview messages in a table
-uv run sms-parse backup.xml --my-number +15550001234
+uv run sms-parse backup.xml --me +15550001234
+
+# Label contacts by number (repeatable)
+uv run sms-parse backup.xml --me +15550001234 --them +15550005678=Alice --them +15550009999=Bob
 
 # Write JSON (flat list, chronological)
-uv run sms-parse backup.xml --my-number +15550001234 -o messages.json
+uv run sms-parse backup.xml --me +15550001234 -o messages.json
 
 # Write JSON grouped by contact thread
-uv run sms-parse backup.xml --my-number +15550001234 --threads -o messages.json
+uv run sms-parse backup.xml --me +15550001234 --threads -o messages.json
 
 # Pretty-print for readability
 uv run sms-parse backup.xml -o messages.json --pretty
