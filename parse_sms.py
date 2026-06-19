@@ -150,6 +150,7 @@ def _print_table(records: list[Message]) -> None:
     table.add_column("Contact", style="cyan")
     table.add_column("Dir", justify="center")
     table.add_column("Sender", style="green")
+    table.add_column("📎", justify="center")
     table.add_column("Message")
 
     for r in records:
@@ -158,7 +159,15 @@ def _print_table(records: list[Message]) -> None:
         msg = r["message"]
         if len(msg) > 80:
             msg = msg[:77] + "…"
-        table.add_row(date, r["contact"] or "", direction, r["sender"] or "", msg)
+        attach_count = len(r["attachments"])
+        table.add_row(
+            date,
+            r["contact"] or "",
+            direction,
+            r["sender"] or "",
+            str(attach_count) if attach_count else "",
+            msg,
+        )
 
     console.print(table)
     console.print(f"[dim]{len(records)} messages total[/]")
@@ -232,7 +241,8 @@ def main(
         raise typer.Exit(1)
 
     labels = _build_labels(me, them)
-    records = _parse_records(root, labels)
+    attachments_dir = output.parent / f"{output.stem}_attachments" if output else None
+    records = _parse_records(root, labels, attachments_dir)
     _print_table(records)
 
     if output:
