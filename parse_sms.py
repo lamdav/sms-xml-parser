@@ -7,6 +7,8 @@
 # ]
 # ///
 
+import base64
+import itertools
 import json
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
@@ -22,6 +24,13 @@ console = Console()
 
 _ADDR_FROM = 137
 _ADDR_TO = 151
+
+_IMAGE_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/heic": ".heic",
+    "image/gif": ".gif",
+}
 
 
 class Message(TypedDict):
@@ -57,6 +66,33 @@ def _extract_addrs(mms_el: ET.Element) -> tuple[str | None, list[str]]:
         elif kind == _ADDR_TO and number not in receivers:
             receivers.append(number)
     return sender, receivers
+
+
+def _extract_attachments(
+    mms_el: ET.Element,
+    date: str,
+    out_dir: Path,
+    counter: itertools.count,
+) -> list[str]:
+    paths: list[str] = []
+    date_for_filename = date.replace(":", "-")
+    for part in mms_el.findall(".//part"):
+        ext = _IMAGE_EXTENSIONS.get(part.get("ct") or "")
+        if ext is None:
+            continue
+        data = part.get("data")
+        if data in (None, "", "null"):
+            continue
+        try:
+            decoded = base64.b64decode(data, validate=True)
+        except ValueError:
+            console.print(f"[yellow]Warning:[/] Could not decode attachment for message at {date}")
+            continue
+        out_dir.mkdir(parents=True, exist_ok=True)
+        filename = f"{date_for_filename}_{next(counter)}{ext}"
+        (out_dir / filename).write_bytes(decoded)
+        paths.append(f"{out_dir.name}/{filename}")
+    return paths
 
 
 def _build_labels(my_number: str | None, them: list[str]) -> dict[str, str]:

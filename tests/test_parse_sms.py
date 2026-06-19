@@ -1,6 +1,15 @@
+import base64
+import itertools
 import xml.etree.ElementTree as ET
 
-from parse_sms import _build_labels, _extract_addrs, _extract_text, _parse_records, _timestamp
+from parse_sms import (
+    _build_labels,
+    _extract_addrs,
+    _extract_attachments,
+    _extract_text,
+    _parse_records,
+    _timestamp,
+)
 
 
 def make_mms(
@@ -10,6 +19,7 @@ def make_mms(
     contact_name: str = "Alice",
     address: str = "+15550001111",
     parts: list[tuple[str, str]] = (),  # (ct, text)
+    image_parts: list[tuple[str, str]] = (),  # (ct, base64 data)
     addrs: list[tuple[str, int]] = (),  # (address, type)
 ) -> ET.Element:
     el = ET.Element(
@@ -24,6 +34,8 @@ def make_mms(
     parts_el = ET.SubElement(el, "parts")
     for ct, text in parts:
         ET.SubElement(parts_el, "part", attrib={"ct": ct, "text": text})
+    for ct, data in image_parts:
+        ET.SubElement(parts_el, "part", attrib={"ct": ct, "data": data})
 
     addrs_el = ET.SubElement(el, "addrs")
     for addr, kind in addrs:
@@ -168,3 +180,20 @@ def test_parse_records_sorted_ascending():
 def test_parse_records_contact_name():
     root = make_root(make_mms(contact_name="Alice"))
     assert _parse_records(root, {})[0]["contact"] == "Alice"
+
+
+# --- _extract_attachments ---
+
+
+def test_extract_attachments_writes_image(tmp_path):
+    raw = b"fake-jpeg-bytes"
+    encoded = base64.b64encode(raw).decode()
+    mms = make_mms(image_parts=[("image/jpeg", encoded)])
+    out_dir = tmp_path / "out_attachments"
+
+    paths = _extract_attachments(mms, "2026-02-27T16:23:03+00:00", out_dir, itertools.count())
+
+    assert len(paths) == 1
+    saved = tmp_path / paths[0]
+    assert saved.read_bytes() == raw
+    assert saved.suffix == ".jpg"
