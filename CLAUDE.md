@@ -20,7 +20,9 @@ Everything lives in `parse_sms.py` — a single-module CLI with a clean separati
 
 **Data flow:** XML file → `ET.parse` → `_parse_records` → `list[Message]` → `_print_table` (always) + `_write_json` (if `-o` given).
 
-**`Message` TypedDict** is the central data shape passed between all stages. Fields: `date` (ISO 8601 UTC), `contact`, `direction` (`"sent"` | `"received"`), `sender`, `receivers`, `message`.
+**`Message` TypedDict** is the central data shape passed between all stages. Fields: `date` (ISO 8601 UTC), `contact`, `direction` (`"sent"` | `"received"`), `sender`, `receivers`, `message`, `attachments` (relative paths to extracted MMS images).
+
+**Attachment extraction** — MMS image parts (`ct` in `_IMAGE_EXTENSIONS`: jpeg/png/heic/gif) are base64-encoded inline in the XML's `<part data="...">` attribute. `_extract_attachments` only runs when `-o/--output` is given; it writes decoded images into a sibling `<output-stem>_attachments/` directory (created lazily, only once there's an image to write) and records each `Message.attachments` path relative to that directory's parent. Re-running on the same input overwrites those files with identical content (deterministic naming), but re-running with *different* input into the same `-o` can leave stale files behind from a prior run.
 
 **MMS addr types** are numeric constants from the Android telephony DB: `137` = FROM (sender), `151` = TO (receiver). Type `130` is ignored (BCC/secondary). These are not an enum — the raw integers come directly from the XML `type` attribute.
 
