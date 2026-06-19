@@ -1,6 +1,7 @@
 import base64
 import itertools
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 from parse_sms import (
     _build_labels,
@@ -197,3 +198,60 @@ def test_extract_attachments_writes_image(tmp_path):
     saved = tmp_path / paths[0]
     assert saved.read_bytes() == raw
     assert saved.suffix == ".jpg"
+
+
+def test_extract_attachments_multiple_images_distinct_names(tmp_path):
+    encoded1 = base64.b64encode(b"one").decode()
+    encoded2 = base64.b64encode(b"two").decode()
+    mms = make_mms(image_parts=[("image/jpeg", encoded1), ("image/heic", encoded2)])
+    out_dir = tmp_path / "attach"
+
+    paths = _extract_attachments(mms, "2026-02-27T16:23:03+00:00", out_dir, itertools.count())
+
+    assert len(paths) == 2
+    assert paths[0] != paths[1]
+    assert paths[0].endswith(".jpg")
+    assert paths[1].endswith(".heic")
+
+
+def test_extract_attachments_skips_null_data(tmp_path):
+    mms = make_mms(image_parts=[("image/jpeg", "null")])
+    out_dir = tmp_path / "attach"
+
+    paths = _extract_attachments(mms, "2026-02-27T16:23:03+00:00", out_dir, itertools.count())
+
+    assert paths == []
+    assert not out_dir.exists()
+
+
+def test_extract_attachments_skips_missing_data(tmp_path):
+    mms = make_mms()
+    parts_el = mms.find("parts")
+    ET.SubElement(parts_el, "part", attrib={"ct": "image/jpeg"})
+    out_dir = tmp_path / "attach"
+
+    paths = _extract_attachments(mms, "2026-02-27T16:23:03+00:00", out_dir, itertools.count())
+
+    assert paths == []
+    assert not out_dir.exists()
+
+
+def test_extract_attachments_skips_invalid_base64(tmp_path):
+    mms = make_mms(image_parts=[("image/jpeg", "not-valid-base64!!!")])
+    out_dir = tmp_path / "attach"
+
+    paths = _extract_attachments(mms, "2026-02-27T16:23:03+00:00", out_dir, itertools.count())
+
+    assert paths == []
+    assert not out_dir.exists()
+
+
+def test_extract_attachments_skips_non_image_parts():
+    mms = make_mms(parts=[("text/plain", "Hello")])
+    out_dir_marker = Path("/tmp/should-not-be-created-by-this-test")
+    paths = _extract_attachments(
+        mms, "2026-02-27T16:23:03+00:00", out_dir_marker, itertools.count()
+    )
+
+    assert paths == []
+    assert not out_dir_marker.exists()
