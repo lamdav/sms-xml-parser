@@ -1,7 +1,6 @@
 import base64
 import itertools
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 from parse_sms import (
     _build_labels,
@@ -246,9 +245,9 @@ def test_extract_attachments_skips_invalid_base64(tmp_path):
     assert not out_dir.exists()
 
 
-def test_extract_attachments_skips_non_image_parts():
+def test_extract_attachments_skips_non_image_parts(tmp_path):
     mms = make_mms(parts=[("text/plain", "Hello")])
-    out_dir_marker = Path("/tmp/should-not-be-created-by-this-test")
+    out_dir_marker = tmp_path / "should-not-be-created"
     paths = _extract_attachments(
         mms, "2026-02-27T16:23:03+00:00", out_dir_marker, itertools.count()
     )
