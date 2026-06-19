@@ -40,6 +40,7 @@ class Message(TypedDict):
     sender: str | None
     receivers: list[str]
     message: str
+    attachments: list[str]
 
 
 def _timestamp(ms: str) -> str:
@@ -108,22 +109,35 @@ def _build_labels(my_number: str | None, them: list[str]) -> dict[str, str]:
     return labels
 
 
-def _parse_records(root: ET.Element, labels: dict[str, str]) -> list[Message]:
+def _parse_records(
+    root: ET.Element,
+    labels: dict[str, str],
+    attachments_dir: Path | None = None,
+) -> list[Message]:
     records: list[Message] = []
+    counter = itertools.count()
     for mms in root.findall("mms"):
         sender, receivers = _extract_addrs(mms)
         if labels:
             sender = labels.get(sender, sender) if sender else sender
             receivers = [labels.get(r, r) for r in receivers]
 
+        date = _timestamp(mms.get("date", "0"))
+        attachments = (
+            _extract_attachments(mms, date, attachments_dir, counter)
+            if attachments_dir is not None
+            else []
+        )
+
         records.append(
             Message(
-                date=_timestamp(mms.get("date", "0")),
+                date=date,
                 contact=mms.get("contact_name") or mms.get("address"),
                 direction="sent" if mms.get("msg_box") == "2" else "received",
                 sender=sender,
                 receivers=receivers,
                 message=_extract_text(mms),
+                attachments=attachments,
             )
         )
     records.sort(key=lambda r: r["date"])

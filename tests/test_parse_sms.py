@@ -254,3 +254,35 @@ def test_extract_attachments_skips_non_image_parts(tmp_path):
 
     assert paths == []
     assert not out_dir_marker.exists()
+
+
+# --- _parse_records attachments ---
+
+
+def test_parse_records_no_attachments_dir_returns_empty_list():
+    encoded = base64.b64encode(b"x").decode()
+    mms = make_mms(image_parts=[("image/jpeg", encoded)])
+
+    records = _parse_records(make_root(mms), {})
+
+    assert records[0]["attachments"] == []
+
+
+def test_parse_records_with_attachments_dir_populates_attachments(tmp_path):
+    encoded = base64.b64encode(b"img-bytes").decode()
+    mms = make_mms(image_parts=[("image/jpeg", encoded)])
+    out_dir = tmp_path / "attachments"
+
+    records = _parse_records(make_root(mms), {}, out_dir)
+
+    assert len(records[0]["attachments"]) == 1
+    assert (tmp_path / records[0]["attachments"][0]).read_bytes() == b"img-bytes"
+
+
+def test_parse_records_no_images_does_not_create_dir(tmp_path):
+    mms = make_mms(parts=[("text/plain", "hello")])
+    out_dir = tmp_path / "attachments"
+
+    _parse_records(make_root(mms), {}, out_dir)
+
+    assert not out_dir.exists()
